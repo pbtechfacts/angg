@@ -1,12 +1,7 @@
 """
-Twilio WhatsApp Sandbox + Gemini 2.5 Flash Bot for Render.com (Free Tier)
+Twilio WhatsApp Sandbox + Gemini Bot for Render.com (Free Tier)
 Uses ONLY Python built-in libraries — zero pip installs needed!
-
-Render settings:
-  - Runtime: Python 3
-  - Build Command: (leave blank)
-  - Start Command: python app.py
-  - Environment Variable: GEMINI_API_KEY = your Google AI Studio key
+Default model updated to gemini-3.5-flash-lite (December 2026).
 """
 
 import json
@@ -19,7 +14,7 @@ from xml.sax.saxutils import escape
 
 PORT = int(os.environ.get("PORT", "10000"))
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
 SYSTEM_PROMPT = (
     "You are a helpful, smart, concise AI assistant replying on WhatsApp. "
@@ -71,11 +66,19 @@ def ask_gemini(user_id: str, user_text: str) -> str:
         CHAT_HISTORY[user_id] = updated[-MAX_HISTORY:]
         return reply
     except urllib.error.HTTPError as e:
-        print("Gemini HTTP error:", e.code, e.read().decode("utf-8", errors="ignore"))
-        return "Sorry, Gemini could not reply right now. Please try again."
+        raw_err = e.read().decode("utf-8", errors="ignore")
+        print("Gemini HTTP error:", e.code, raw_err)
+        short_msg = raw_err
+        try:
+            err_json = json.loads(raw_err)
+            short_msg = err_json.get("error", {}).get("message", raw_err)
+        except Exception:
+            pass
+        short_msg = (short_msg or "").replace("\n", " ").strip()[:240]
+        return f"Gemini error {e.code} ({GEMINI_MODEL}): {short_msg}"
     except Exception as e:
         print("Gemini error:", e)
-        return "Sorry, something went wrong. Please try again."
+        return f"Bot error: {str(e)[:200]}"
 
 
 def make_twiml(text: str) -> bytes:
@@ -92,7 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/plain; charset=utf-8")
         self.end_headers()
-        self.wfile.write(b"Twilio WhatsApp Gemini Bot is running!")
+        self.wfile.write(f"Twilio WhatsApp Gemini Bot is running! Model: {GEMINI_MODEL}".encode("utf-8"))
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
@@ -129,5 +132,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Starting Twilio WhatsApp Gemini bot on port {PORT}...")
+    print(f"Starting Twilio WhatsApp Gemini bot on port {PORT} using {GEMINI_MODEL}...")
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
